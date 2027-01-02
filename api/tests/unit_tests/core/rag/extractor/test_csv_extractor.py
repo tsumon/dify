@@ -64,8 +64,23 @@ class TestCSVExtractor:
 
         docs = CSVExtractor(str(file_path), encoding="utf-8", csv_args=csv_args).extract()
 
-        assert docs[0].page_content == "value: 123.0;body: nan"
+        assert docs[0].page_content == "value: 123;body: nan"
         assert csv_args == {"sep": ";", "dtype": {"value": int}, "keep_default_na": True}
+
+    def test_extract_preserves_int64_ids_next_to_float_column(self, tmp_path: Path) -> None:
+        file_path = tmp_path / "ids.csv"
+        file_path.write_text("id,score\n9007199254740992,0.5\n9007199254740993,0.5\n", encoding="utf-8")
+
+        docs = CSVExtractor(
+            str(file_path),
+            encoding="utf-8",
+            source_column="id",
+            csv_args={"dtype": {"id": "int64", "score": "float64"}},
+        ).extract()
+
+        assert docs[0].metadata["source"] != docs[1].metadata["source"]
+        assert docs[1].metadata["source"] == 9007199254740993
+        assert "9007199254740993" in docs[1].page_content
 
     def test_extract_success_with_source_column(self, tmp_path: Path) -> None:
         file_path = tmp_path / "data.csv"

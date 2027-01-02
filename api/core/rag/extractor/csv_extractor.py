@@ -68,10 +68,19 @@ class CSVExtractor(BaseExtractor):
 
             # create document objects
 
-            for i, row in df.iterrows():
-                content = ";".join(f"{str(col).strip()}: {str(row[col]).strip()}" for col in df.columns)
-                source = row[self.source_column] if self.source_column else ""
-                metadata = {"source": source, "row": i}
+            # Read values column-wise instead of via iterrows(): a mixed-type
+            # frame coerces each row to a common dtype, so an int64 column
+            # next to a float column is widened to float64 and large IDs lose
+            # precision (9007199254740993 -> 9007199254740992.0).
+            columns = list(df.columns)
+            column_values = [df.iloc[:, j].tolist() for j in range(len(columns))]
+            source_index = columns.index(self.source_column) if self.source_column else None
+            for pos, row_index in enumerate(df.index):
+                content = ";".join(
+                    f"{str(col).strip()}: {str(values[pos]).strip()}" for col, values in zip(columns, column_values)
+                )
+                source = column_values[source_index][pos] if source_index is not None else ""
+                metadata = {"source": source, "row": row_index}
                 doc = Document(page_content=content, metadata=metadata)
                 docs.append(doc)
         except csv.Error as e:
